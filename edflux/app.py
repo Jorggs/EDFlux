@@ -165,7 +165,8 @@ class EDFlux:
                 self.rebuilding.clear()
 
     # ------------------------------------------------------------ background work
-    def watcher(self):
+    def watcher(self, then=None):
+        first = True
         while not self.stop.is_set():
             try:
                 reason = self.needs_rebuild()
@@ -173,12 +174,16 @@ class EDFlux:
                     self.rebuild(reason)
             except Exception:                               # noqa: BLE001
                 log.exception("watcher")
+            if first and then:                              # start switching only after the first check,
+                then()                                      # so Polymath isn't asked to approve twice
+            first = False
             self.stop.wait(WATCH_SECONDS)
 
     def start_threads(self):
-        threading.Thread(target=self.watcher, name="watcher", daemon=True).start()
-        threading.Thread(target=bridge.run, name="bridge", daemon=True,
-                         args=(self.stop, self.set_status, self.rebuilding.is_set)).start()
+        def start_bridge():
+            threading.Thread(target=bridge.run, name="bridge", daemon=True,
+                             args=(self.stop, self.set_status, self.rebuilding.is_set)).start()
+        threading.Thread(target=self.watcher, args=(start_bridge,), name="watcher", daemon=True).start()
 
 
 # ---------------------------------------------------------------- Windows start-up
@@ -226,6 +231,11 @@ def run_tray(app, rebuild_first):
     import pystray
 
     def open_path(p):
+        if p.suffix:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.touch(exist_ok=True)
+        else:
+            p.mkdir(parents=True, exist_ok=True)
         os.startfile(str(p))                                # noqa: S606 (Windows only)
 
     icon = pystray.Icon("EDFlux", tray_image(False), "EDFlux")
@@ -282,6 +292,8 @@ def setup_logging(console):
 
 
 def main(argv=None):
+    if sys.stdout is None:                      # windowed .exe has no console
+        sys.stdout = sys.stderr = open(os.devnull, "w")
     ap = argparse.ArgumentParser(prog="EDFlux")
     ap.add_argument("--console", action="store_true", help="no tray icon; log to the console")
     ap.add_argument("--rebuild", action="store_true", help="rebuild the shortcut set on start")
