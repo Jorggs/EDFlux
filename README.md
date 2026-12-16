@@ -47,6 +47,7 @@ Modules tab.
 
 | Item | What it does |
 |---|---|
+| Bindings file | **Automatic** follows the preset Elite is using; or pick any `.binds` file in Elite's Bindings folder, or **Browse...** for one elsewhere |
 | Cockpit tile | Off, or the top-bar slot for the tile |
 | Rebuild keyboard shortcuts now | Rebuild straight away (also while Elite is running) |
 | Open log | `%LOCALAPPDATA%\EDFlux\edflux.log` |

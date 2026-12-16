@@ -20,8 +20,18 @@ def _version_key(path):
     return tuple(int(n) for n in nums)
 
 
-def active_binds_file(folder=BINDINGS_DIR):
-    """The .binds file Elite is using, from StartPreset(.4).start; None if it can't tell."""
+def all_binds_files(folder=BINDINGS_DIR):
+    try:
+        return sorted(Path(folder).glob("*.binds"), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+
+
+def active_binds_file(folder=BINDINGS_DIR, override=None):
+    """The .binds file to use: `override` if it exists, else the one Elite is using
+    (from StartPreset(.4).start); None if it can't tell."""
+    if override and Path(override).is_file():
+        return Path(override)
     folder = Path(folder)
     preset = None
     for name in ("StartPreset.4.start", "StartPreset.start"):

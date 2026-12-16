@@ -19,7 +19,7 @@ from logging.handlers import RotatingFileHandler
 from . import binds, bridge, catalog, cockpit, polymath, shortcuts
 from .paths import BACKUP_DIR, DATA_DIR, LOG_FILE, STATE_FILE
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 log = logging.getLogger("edflux")
 WATCH_SECONDS = 30
 
@@ -71,9 +71,21 @@ class EDFlux:
         self.on_status(text)
 
     # ------------------------------------------------------------ rebuild
+    def binds_file(self):
+        return binds.active_binds_file(override=self.state.get("binds_override"))
+
+    def set_binds_override(self, path):
+        """None = follow Elite's active preset; otherwise always use this file."""
+        self.state["binds_override"] = str(path) if path else None
+        self.save()
+        log.info("bindings file: %s", path or "automatic (Elite's active preset)")
+        f = self.binds_file()
+        if f:
+            self.rebuild(f"bindings file set to {f.name}")
+
     def needs_rebuild(self):
         """Reason the shortcut set should be rebuilt, or None."""
-        f = binds.active_binds_file()
+        f = self.binds_file()
         if not f:
             return None
         h = binds.file_hash(f)
@@ -96,7 +108,7 @@ class EDFlux:
     def rebuild(self, reason="requested", force=False):
         """Close Polymath, write the shortcut set, restart Polymath and save to the keyboard."""
         with self.lock:
-            f = binds.active_binds_file()
+            f = self.binds_file()
             if not f:
                 self.notify("EDFlux", "Couldn't find your Elite Dangerous bindings file.")
                 log.error("no .binds file found in %s", binds.BINDINGS_DIR)
@@ -267,10 +279,50 @@ def run_tray(app, rebuild_first):
     def bg(fn, *a):
         threading.Thread(target=fn, args=a, daemon=True).start()
 
+    def browse():
+        """File picker for a .binds file kept somewhere else."""
+        try:
+            import tkinter
+            from tkinter import filedialog
+            root = tkinter.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            path = filedialog.askopenfilename(
+                title="Choose an Elite Dangerous bindings file",
+                initialdir=str(binds.BINDINGS_DIR) if binds.BINDINGS_DIR.is_dir() else None,
+                filetypes=[("Elite bindings", "*.binds"), ("All files", "*.*")])
+            root.destroy()
+        except Exception:                                   # noqa: BLE001
+            log.exception("file picker")
+            return
+        if path:
+            app.set_binds_override(path)
+
+    def binds_menu():
+        """Built each time the menu opens, so new .binds files show up."""
+        override = app.state.get("binds_override")
+        auto = binds.active_binds_file()
+        items = [
+            pystray.MenuItem(f"Automatic - Elite's active preset ({auto.name if auto else 'not found'})",
+                             lambda: bg(app.set_binds_override, None), radio=True,
+                             checked=lambda _: not app.state.get("binds_override")),
+            pystray.Menu.SEPARATOR,
+        ]
+        files = binds.all_binds_files()
+        if override and not any(str(f) == override for f in files):
+            files.append(binds.Path(override))
+        for f in files:
+            items.append(pystray.MenuItem(
+                f.name, (lambda f: lambda: bg(app.set_binds_override, f))(f), radio=True,
+                checked=(lambda f: lambda _: app.state.get("binds_override") == str(f))(f)))
+        items += [pystray.Menu.SEPARATOR, pystray.MenuItem("Browse...", lambda: bg(browse))]
+        return items
+
     menu = pystray.Menu(
         pystray.MenuItem(lambda _: app.status_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Rebuild keyboard shortcuts now", lambda: bg(app.rebuild, "requested from the menu", True)),
+        pystray.MenuItem("Bindings file", pystray.Menu(binds_menu)),
         pystray.MenuItem("Cockpit tile", pystray.Menu(
             pystray.MenuItem("Off", lambda: app.set_tile_slot(None), radio=True,
                              checked=lambda _: app.state.get("tile_slot") is None),
