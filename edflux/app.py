@@ -16,10 +16,10 @@ import threading
 import time
 from logging.handlers import RotatingFileHandler
 
-from . import binds, bridge, catalog, polymath, shortcuts
+from . import binds, bridge, catalog, cockpit, polymath, shortcuts
 from .paths import BACKUP_DIR, DATA_DIR, LOG_FILE, STATE_FILE
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 log = logging.getLogger("edflux")
 WATCH_SECONDS = 30
 
@@ -47,12 +47,21 @@ class EDFlux:
     def __init__(self, notify=lambda title, msg: None):
         self.notify = notify
         self.state = load_state()
+        self.state.setdefault("tile_slot", 3)           # cockpit tile in slot 4; None = off
         self.stop = threading.Event()
         self.rebuilding = threading.Event()
         self.lock = threading.Lock()
         self.status_text = "Starting"
         self.on_status = lambda text: None
         self.pending_reason = None
+
+    def save(self):
+        save_state(self.state)
+
+    def set_tile_slot(self, slot):
+        self.state["tile_slot"] = slot
+        self.save()
+        log.info("cockpit tile: %s", f"slot {slot + 1}" if slot is not None else "off")
 
     # ------------------------------------------------------------ status
     def set_status(self, text):
@@ -183,6 +192,7 @@ class EDFlux:
         def start_bridge():
             threading.Thread(target=bridge.run, name="bridge", daemon=True,
                              args=(self.stop, self.set_status, self.rebuilding.is_set)).start()
+            threading.Thread(target=cockpit.run, name="cockpit", daemon=True, args=(self.stop, self)).start()
         threading.Thread(target=self.watcher, args=(start_bridge,), name="watcher", daemon=True).start()
 
 
@@ -261,6 +271,13 @@ def run_tray(app, rebuild_first):
         pystray.MenuItem(lambda _: app.status_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Rebuild keyboard shortcuts now", lambda: bg(app.rebuild, "requested from the menu", True)),
+        pystray.MenuItem("Cockpit tile", pystray.Menu(
+            pystray.MenuItem("Off", lambda: app.set_tile_slot(None), radio=True,
+                             checked=lambda _: app.state.get("tile_slot") is None),
+            *[pystray.MenuItem(f"Slot {n + 1}", (lambda n: lambda: app.set_tile_slot(n))(n), radio=True,
+                               checked=(lambda n: lambda _: app.state.get("tile_slot") == n)(n))
+              for n in range(4)],
+        )),
         pystray.MenuItem("Open log", lambda: open_path(LOG_FILE)),
         pystray.MenuItem("Open backups folder", lambda: open_path(BACKUP_DIR)),
         pystray.MenuItem("Restore last backup", lambda: bg(app.restore_backup)),

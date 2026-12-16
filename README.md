@@ -24,10 +24,30 @@ Keeps a [Flux keyboard](https://fluxkeyboard.com) in step with Elite Dangerous.
      don't have one, create a profile for Elite and pick **EDFlux** as its shortcut set.
 4. Right-click the tray icon and tick **Start with Windows** if you want it always running.
 
+## Cockpit tile
+
+A six-cell grid on the keyboard's top bar, updated live (about once a second, only when
+something changes). The cells follow the game mode:
+
+| | Ship / Fighter | SRV | On foot |
+|---|---|---|---|
+| 1 | Fuel (t, % of tank) | Fuel | Oxygen % |
+| 2 | Cargo (t of capacity) | Cargo | Health % |
+| 3 | Legal state | Legal state | Temperature (K) |
+| 4 | System / body | Body | Gravity (g) |
+| 5 | Jumps left on route | Heading / altitude | Selected weapon |
+| 6 | Credits | Credits | Credits |
+
+Polymath only lets an API tile be placed when it's created, so choose the slot in the tray menu
+(**Cockpit tile → Slot 1–4**, left to right; default slot 4). Creating it replaces whatever module was in
+that slot. **Off** stops updates, but the tile stays until you change that slot in Polymath's
+Modules tab.
+
 ## Tray menu
 
 | Item | What it does |
 |---|---|
+| Cockpit tile | Off, or the top-bar slot for the tile |
 | Rebuild keyboard shortcuts now | Rebuild straight away (also while Elite is running) |
 | Open log | `%LOCALAPPDATA%\EDFlux\edflux.log` |
 | Open backups folder | A copy of Polymath's files is taken before every rebuild |
