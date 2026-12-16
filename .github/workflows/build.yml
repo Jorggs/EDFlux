@@ -1,0 +1,51 @@
+name: Build EDFlux.exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==6.11.1
+
+      - name: Check the code imports
+        run: python -c "import edflux.app, edflux.shortcuts, edflux.bridge; print('ok')"
+
+      - name: Build EDFlux.exe
+        run: >
+          pyinstaller --onefile --noconsole --name EDFlux
+          --icon assets/edflux.ico
+          --add-data "edflux/icons;edflux/icons"
+          --hidden-import pystray._win32
+          run_edflux.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EDFlux
+          path: dist/EDFlux.exe
+
+      - name: Publish as the "latest" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/EDFlux.exe \
+            --title "EDFlux - latest build" \
+            --notes "Built from ${GITHUB_SHA::7}. Download EDFlux.exe below." \
+            --target "$GITHUB_SHA"
